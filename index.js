@@ -3,22 +3,33 @@ const github = require('@actions/github');
 const repoToken = core.getInput('token');
 const client = github.getOctokit(repoToken);
 
+client.hook.error('request', error => {
+    if (error.status === 409) {
+        throw new Error('HTTP 409 while listing commit statuses', { cause: error });
+    }
+    throw error;
+});
+
 const check_retry_count = core.getInput('check-retry-count');
 const check_retry_interval = core.getInput('check-retry-interval');
 
-// Function to wait for a specific commit status to become a success
+async function findLatestStatus(owner, repo, ref, context) {
+    const pages = client.paginate.iterator(client.rest.repos.listCommitStatusesForRef, {
+        owner, repo, ref, per_page: 100,
+    });
+    for await (const { data } of pages) {
+        const status = data.find(item => item.context === context);
+        if (status) return status;
+    }
+}
+
 async function waitForCommitStatus(owner, repo, commitSha, statusContext, lookup, options = {}) {
     const { retryCount = 10, retryInterval = 5000 } = options;
 
     let attemptCount = 0;
 
-
     while (true) {
-        const { data: statuses } = await client.rest.repos.listCommitStatusesForRef({
-            owner, repo, ref: commitSha,
-        });
-
-        const matchingStatus = statuses.find((status) => status.context === statusContext);
+        const matchingStatus = await findLatestStatus(owner, repo, commitSha, statusContext);
         if (matchingStatus && matchingStatus.state === lookup) {
             console.log(`Commit status "${statusContext}" is now a success.`);
             return true;
