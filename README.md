@@ -61,9 +61,8 @@ Checks GitHub API for a given commit and look the commit status.
             repository: ${{ github.repository }}
             sha: ${{ github.sha }}
             status: continuous-delivery/example-app
-            lookup: "success"
+            expected_state: "success"
             token: ${{ github.token }}
-            check-timeout: 120
             check-retry-count: 5
             check-retry-interval: 20
 ```
